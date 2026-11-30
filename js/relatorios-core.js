@@ -46,7 +46,8 @@
       const ix = {}; t.head.forEach((c, i) => ix[c] = i); const by = {};
       t.rows.forEach(r => {
         const u = String(r[ix['UNB Promax']] || '').trim(), c = normCod(r[ix['Cliente']]); if (!u || !c) return;
-        (by[u] = by[u] || []).push([c, String(r[ix['Status Cliente']] || '').trim(), String(r[ix['Setor']] || '').trim()]);
+        const vd = [0, 0, 0, 0, 0, 0, 0]; ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab', 'Dom'].forEach((d, i) => { for (let w = 1; w <= 4; w++) { const k = ix[d + w]; if (k != null && (parseFloat(String(r[k] || '0').replace(',', '.')) || 0) > 0) vd[i] = 1; } });
+        (by[u] = by[u] || []).push([c, String(r[ix['Status Cliente']] || '').trim(), String(r[ix['Setor']] || '').trim(), vd.join('')]);
       });
       return Object.keys(by).map(u => ({ id: '010278', unb: u, linhas: by[u].length, conteudo: JSON.stringify({ clientes: by[u] }) }));
     }

@@ -80,6 +80,12 @@ ol{padding-left:18px;margin:8px 0}
 .hist td .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--txt);text-decoration:none}
 .chip:hover{border-color:var(--pos)}
+.cont{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 14px;background:var(--panel2);cursor:pointer}
+.cont.on{border-color:#ef4444;background:#ef444414}.cont input{display:none}
+.sw{flex:none;width:40px;height:22px;border-radius:999px;background:#2a3142;position:relative;margin-top:2px;transition:.2s}.sw:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#9aa3b5;transition:.2s}
+.cont.on .sw{background:#ef4444}.cont.on .sw:after{left:21px;background:#fff}
+.cprev{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0 0 12px}.cprev .k small{display:block}
+.dl2 s{color:#f87171}.dl2 b{color:#4ade80}
 .warn{background:#f5b30114;border:1px solid #f5b30155;color:#fde68a;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-top:12px}
 @media(max-width:800px){.how{grid-template-columns:1fr 1fr}}
 </style>
@@ -162,6 +168,8 @@ a.map{color:#93c5fd;font-size:12px}
   <div class="card">
     <h2><span class="n">4</span>Gerar e salvar</h2>
     <div class="sub">Gera os arquivos e grava a semana: a base viva de cada unidade passa a ter os ajustes, os PDVs novos confirmados e os inativados. O Drive guarda tudo (os arquivos têm CPF/CNPJ).</div>
+    <label class="cont" id="contL"><input type="checkbox" id="cont"><span class="sw"></span><span><b>🚨 Contingência: só 1 janela por PDV</b><br><small class="sub" style="margin:0" id="contSub">Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).</small></span></label>
+    <div class="cprev" id="cprev"></div>
     <div class="row"><button class="btn pri" id="gerar" disabled>Gerar e salvar a semana</button><span id="st" class="sub" style="margin:0 0 10px"></span></div>
     <div class="msg" id="msg"></div>
     <div id="res" style="margin-top:14px"></div>
@@ -255,6 +263,7 @@ function render(){
   $('gerar').disabled=!prontas.length||pend.length>0;
   $('st').innerHTML=[...falta,...semAt,...pend].map(esc).join(' · ')||(prontas.length?`${prontas.length} unidade(s) prontas`:'');
   $('st').style.color=falta.length||pend.length?'#fca5a5':semAt.length?'#fcd34d':'';
+  try{prevCont()}catch(e){}
 }
 function chips(n){return n?`<div class="cnt">${n.map((v,i)=>`<i class="${v>=JB.MIN?'s':''}">${DIAS[i].slice(0,3)}<small>${v}</small></i>`).join('')}</div>`:'<span class="sub" style="margin:0">—</span>'}
 function revisao(u){
@@ -310,11 +319,63 @@ async function copiar(t,b){try{await navigator.clipboard.writeText(t);const o=b.
 function say(c,h){$('msg').className='msg '+c;$('msg').innerHTML=h}
 function lista(t,it,al,fn){if(!it.length)return'';return `<details class="lst ${al?'al':''}"><summary>${t} (${fmt(it.length)})</summary><div class="codes">${esc(it.map(fn||(x=>x)).join(', '))}</div><button class="btn sm cp" data-t="${esc(it.map(x=>typeof x==='string'?x:x.cod).join('\n'))}">Copiar códigos</button></details>`}
 
+// ---------- contingência: deixa só a janela original (a seguinte à visita)
+const CONT=()=>$('cont').checked;
+function visitas(u){ // cod → [7 bool] dias de visita: 01.02.78.03 da Central; se ainda não tiver, o planner publicado (pós)
+  const m=new Map(),o=U[u];
+  for(const a of o.rel.ativos||[])if(a[3]&&a[3].includes('1'))m.set(String(a[0]),[...a[3]].map(c=>c==='1'));
+  if(VER)for(const c of VER.clients)if(c[0]===u&&c[9]&&!m.has(String(c[1]))){const v=[0,0,0,0,0,0,0].map(()=>false);[...String(c[9])].forEach((x,k)=>{if(x==='1')v[k%7]=true});if(v.some(Boolean))m.set(String(c[1]),v)}
+  return m;
+}
+function proxJanela(v,d){for(let g=1;g<=7;g++){const i=(v+g)%7;if(d[i])return i}return -1}
+function umaJanela(M,V){ // devolve o mapa reduzido e a lista do que mudou
+  const out=new Map(),mud=[];let semVis=0,multi=0;
+  for(const [c,d] of M){
+    const n=d.filter(Boolean).length;if(n<2){out.set(c,d);continue}
+    multi++;const v=V.get(c);
+    if(!v){out.set(c,d);semVis++;continue}
+    const ficam=new Set();v.forEach((x,i)=>{if(x){const j=proxJanela(i,d);if(j>=0)ficam.add(j)}});
+    if(!ficam.size||ficam.size===n){out.set(c,d);continue}
+    const nd=d.map((x,i)=>x&&ficam.has(i));out.set(c,nd);mud.push({cod:c,antes:d,depois:nd,vis:v});
+  }
+  return {M:out,mud,multi,semVis};
+}
+const dtxt=d=>d.map((x,i)=>x?DIAS[i]:null).filter(Boolean).join('/')||'—';
+function prevCont(){
+  const on=CONT();$('contL').classList.toggle('on',on);
+  $('contSub').textContent=on?'Ligado: cada PDV fica só com a janela seguinte à visita. As outras janelas saem do arquivo. A base viva e o histórico NÃO mudam; quando a contingência acabar, é só desligar e gerar de novo.':'Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).';
+  $('gerar').textContent=on?'🚨 Gerar arquivo de contingência':'Gerar e salvar a semana';
+  const us=ORDEM.filter(u=>U[u]&&U[u].A);
+  $('cprev').innerHTML=us.map(u=>{const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),r=umaJanela(JB.mapa(N),visitas(u));
+    return `<div class="k"><b>${esc(NOME[u])}</b><small>${fmt(r.multi)} PDVs com mais de 1 janela</small><small style="color:${on?'#f87171':'var(--mut)'}">${fmt(r.mud.length)} ${on?'vão ficar':'ficariam'} só com a janela seguinte à visita</small>${r.semVis?`<small class="am">${fmt(r.semVis)} sem dia de visita: mantêm todas</small>`:''}</div>`}).join('');
+}
+$('cont').onchange=prevCont;
+async function gerarCont(){
+  const ref=$('ref').value.trim(),sem=$('sem').value,html=[];
+  for(const k in res)delete res[k];
+  for(const u of ORDEM.filter(u=>U[u]&&U[u].A)){
+    const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),R1=umaJanela(JB.mapa(N),visitas(u));
+    const r=J.gerarUnidade(u,R1.M,o.rel.bees,J.parseCodigos(quinzTxt[u]),ref,o.rel.cad,biResp[u]&&biResp[u].s);
+    const hoje=new Date().toLocaleDateString('pt-BR').replace(/\//g,'.');
+    const nome=`Janelas_BEES_CONTINGENCIA_${NOME[u].replace(/[^A-Za-z0-9]+/g,'_')}_${hoje}.csv`;
+    res[u]={...r,nome};const mx=Math.max(1,...r.cont.dias);
+    html.push(`<div class="un" style="border-color:#ef444466"><div class="hd"><h3>🚨 ${NOME[u]} <small style="color:var(--mut);font-weight:500">contingência · 1 janela</small></h3><span><button class="btn pri sm dl" data-u="${u}">⬇ Baixar CSV</button></span></div>
+      <div class="kpis"><div class="k"><b>${fmt(r.cont.total)}</b><small>linhas no arquivo</small></div><div class="k"><b>${fmt(R1.multi)}</b><small>PDVs com mais de 1 janela</small></div>
+      <div class="k al"><b>${fmt(R1.mud.length)}</b><small>ficaram só com a janela seguinte à visita</small></div><div class="k ${R1.semVis?'al':''}"><b>${fmt(R1.semVis)}</b><small>sem dia de visita (mantidos)</small></div></div>
+      <div class="week">${J.DIAS_PT.map((d,i)=>`<div class="d"><i style="height:${Math.round(r.cont.dias[i]/mx*100)}%"></i><b>${fmt(r.cont.dias[i])}</b><small>${d.slice(0,3)}</small></div>`).join('')}</div>
+      ${R1.mud.length?`<details class="lst"><summary>Ver os ${fmt(R1.mud.length)} PDVs que perderam janela</summary><div class="codes dl2">${R1.mud.map(x=>`${esc(x.cod)} · visita ${dtxt(x.vis)} → fica <b>${dtxt(x.depois)}</b>, sai <s>${dtxt(x.antes.map((y,i)=>y&&!x.depois[i]))}</s>`).join('<br>')}</div></details>`:''}
+      ${lista('Sem CPF/CNPJ válido no BEES nem no cadastro — não entraram',r.docInvalido,1,x=>`${x.cod} (${x.doc})`)}</div>`);
+  }
+  $('res').innerHTML=html.join('');
+  say('ok','🚨 Arquivo de <b>contingência</b> pronto. Baixe e importe no BEES. A base viva e o histórico não foram alterados: para voltar ao normal, desligue a contingência e gere de novo.');
+}
+
 // ---------- gerar e salvar
 $('gerar').onclick=async()=>{
   const ref=$('ref').value.trim(),sem=$('sem').value;
   if(!/^\d{2}\/\d{2}\/\d{4}$/.test(ref)){say('err','Data de referência no formato dd/mm/aaaa');return}
-  $('gerar').disabled=true;for(const k in res)delete res[k];
+  $('gerar').disabled=true;
+  if(CONT()){try{await gerarCont()}catch(e){say('err','Não consegui gerar: '+esc(e.message))}finally{$('gerar').disabled=false}return}for(const k in res)delete res[k];
   const html=[],resumo=[];
   try{
     for(const u of ORDEM.filter(u=>U[u]&&U[u].A)){
