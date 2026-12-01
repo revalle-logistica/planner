@@ -151,7 +151,7 @@ js = js.replace(" {id:'num',n:'Números do planner'", " {id:'vj',n:'Visita × ja
 js = js.replace("'res','todos','setor','dia','pdvvol','num','alt'].includes(id),usaK=['todos','setor','dia','pdvvol']", "'res','todos','setor','dia','pdvvol','vj','num','alt'].includes(id),usaK=['todos','setor','dia','pdvvol','vj']",1)
 # 01.02.78.03 importado nas Bases da rotina também alimenta a Central de relatórios (Janelas BEES), só se for a semana mais nova
 js = js.replace("async function importFiles(files,st,log,err,prog){", """async function paraCentral(files,log){try{
-  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\\.02\\.78\\.03/.test(f.name));if(!vs.length)return;
+  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\\.02\\.78\\.03|Janelas de Entrega/i.test(f.name));if(!vs.length)return;
   let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
   const semOf=n=>{const m=n.match(/(\\d{2})\\.(\\d{2})\\.(\\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
   const me=(window.PlannerAuth&&PlannerAuth.user&&(PlannerAuth.user()||{}).email)||'';let mud=0;
@@ -159,11 +159,11 @@ js = js.replace("async function importFiles(files,st,log,err,prog){", """async f
     if(/\\.xlsx$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});t=XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]],{FS:';'})}
     else{const b=await f.arrayBuffer();try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){t=new TextDecoder('windows-1252').decode(b)}}
     const sem=semOf(f.name);
-    for(const i of (R.ler(f.name,t,{})||[]).filter(i=>i.id==='010278'&&R.UNIDADES[i.unb])){
-      const at=((IX.r||{})['010278']||{})[i.unb];if(at&&at.semana&&at.semana>sem)continue;
-      await PlannerData.put(R.caminho('010278',i.unb,'json'),i.conteudo);
-      IX.r['010278']=IX.r['010278']||{};IX.r['010278'][i.unb]={em:new Date().toISOString(),por:me,n:i.linhas,orig:f.name,semana:sem,kb:Math.round(i.conteudo.length/1024)};mud++;
-      log(`01.02.78.03 · ${R.UNIDADES[i.unb]} também atualizado na Central de relatórios (Janelas BEES)`)}}
+    for(const i of (R.ler(f.name,t,{})||[]).filter(i=>(i.id==='010278'||i.id==='bees')&&R.UNIDADES[i.unb])){
+      const ext=R.CATALOGO.find(c=>c.id===i.id).ext,nm=i.id==='bees'?'Janelas de entrega (BEES)':'01.02.78.03';const at=((IX.r||{})[i.id]||{})[i.unb];if(at&&at.semana&&at.semana>sem)continue;
+      await PlannerData.put(R.caminho(i.id,i.unb,ext),i.conteudo);
+      IX.r[i.id]=IX.r[i.id]||{};IX.r[i.id][i.unb]={em:new Date().toISOString(),por:me,n:i.linhas,orig:f.name,semana:sem,kb:Math.round(i.conteudo.length/1024)};mud++;
+      log(`${nm} · ${R.UNIDADES[i.unb]} também atualizado na Central de relatórios (Janelas BEES)`)}}
   if(mud)await PlannerData.put('rel/index.json',JSON.stringify(IX))}catch(e){log('Central de relatórios não atualizada: '+e.message)}}
 async function importFiles(files,st,log,err,prog){await paraCentral(files,log);""",1)
 #_a="await importFiles([...files],st,m=>msgs.push(`<div class=\\"ok\\">✓ ${esc(m)}</div>`),(f,e)=>msgs.push(`<div class=\\"err\\">✗ ${esc(f)}: ${esc(e)}</div>`));"
