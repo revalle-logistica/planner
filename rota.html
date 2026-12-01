@@ -146,7 +146,7 @@ async function aplicarBase(){
     const p=P.get(u+'|'+code);const j7=jan?[...jan].map(x=>x==='N'?'0':'1').join(''):'';
     const o=p?Object.assign({},p):{u,code,n:String(nome||code).trim(),st:'',lat:null,lon:null,city:'',qa:[],qb:[],addr:'',ult:'',jan:'',vol:null,ent:null};
     o.sa=p?p.sb:'';o.pa=p?p.pb:'';o.ma=p?p.mb:'';o.ja=p?p.jb:'';
-    if(la!=null&&lo!=null&&(o.lat==null||o.lon==null)){o.lat=+la;o.lon=+lo}if(!o.city&&mun)o.city=mun;
+    if(la!=null&&lo!=null){o.lat=+la;o.lon=+lo}if(mun)o.city=mun; // coordenada mais recente (relatório de clientes) vale sobre a do planner
     o.sb=String(setor);o.pb=per;o.mb=m;o.jb=j7;out.push(o)}
   C=out;
 }
