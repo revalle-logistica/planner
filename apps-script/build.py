@@ -176,7 +176,7 @@ js = js.replace("async function paraCentral(files,log){", """async function publ
   for(const w of [...ws].sort().slice(-2)){const out={sem:w,em:new Date().toISOString(),u:{}};
     for(const u in st.units){const U=st.units[u],V=(U.vis||{})[w],unb=unbOf(u);if(!V||!unb)continue;
       const jk=Object.keys(U.jan||{}).sort();let jw=null;for(const k of jk)if(k<=addD(w,6))jw=k;const J=jw?U.jan[jw]:{};
-      out.u[unb]={jan:jw,c:Object.keys(V).map(c=>{const r=V[c];let m='';for(let k=0;k<28;k++)m+=(r[1]>>>k)&1?'1':'0';return[c,r[0],m,r[3],J[c]||'',r[2],(U.vnm||{})[c]||'']})}}
+      out.u[unb]={jan:jw,c:Object.keys(V).map(c=>{const r=V[c];let m='';for(let k=0;k<28;k++)m+=(r[1]>>>k)&1?'1':'0';const g=(U.clients||{})[c]||[];return[c,r[0],m,r[3],J[c]||'',r[2],(U.vnm||{})[c]||'',g[0]??null,g[1]??null,g[2]||'']})}}
     const us=Object.keys(out.u);if(!us.length)continue;
     await PlannerData.put('rota/sem/'+w+'.json',JSON.stringify(out));
     ix.semanas=(ix.semanas||[]).filter(x=>x.id!==w).concat([{id:w,unidades:us,em:out.em}]).sort((a,b)=>b.id.localeCompare(a.id));

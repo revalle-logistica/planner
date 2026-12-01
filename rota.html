@@ -142,10 +142,11 @@ async function aplicarBase(){
   const W=WK[BASE]||(WK[BASE]=await rotaGet('rota/sem/'+BASE+'.json'));
   const P=new Map(C0.map(c=>[c.u+'|'+c.code,c])),us=new Set(Object.keys(W.u||{}));
   const out=C0.filter(c=>!us.has(c.u));
-  for(const u of us)for(const r of W.u[u].c||[]){const[code,setor,m,per,jan,ativo,nome]=r;if(!ativo)continue;
+  for(const u of us)for(const r of W.u[u].c||[]){const[code,setor,m,per,jan,ativo,nome,la,lo,mun]=r;if(!ativo)continue;
     const p=P.get(u+'|'+code);const j7=jan?[...jan].map(x=>x==='N'?'0':'1').join(''):'';
     const o=p?Object.assign({},p):{u,code,n:String(nome||code).trim(),st:'',lat:null,lon:null,city:'',qa:[],qb:[],addr:'',ult:'',jan:'',vol:null,ent:null};
     o.sa=p?p.sb:'';o.pa=p?p.pb:'';o.ma=p?p.mb:'';o.ja=p?p.jb:'';
+    if(la!=null&&lo!=null&&(o.lat==null||o.lon==null)){o.lat=+la;o.lon=+lo}if(!o.city&&mun)o.city=mun;
     o.sb=String(setor);o.pb=per;o.mb=m;o.jb=j7;out.push(o)}
   C=out;
 }
