@@ -85,6 +85,7 @@ ol{padding-left:18px;margin:8px 0}
 .sw{flex:none;width:40px;height:22px;border-radius:999px;background:#2a3142;position:relative;margin-top:2px;transition:.2s}.sw:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#9aa3b5;transition:.2s}
 .cont.on .sw{background:#ef4444}.cont.on .sw:after{left:21px;background:#fff}
 .cprev{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0 0 12px}.cprev .k small{display:block}
+.cprev .csel{cursor:pointer;position:relative;opacity:.55;border:1px solid transparent}.cprev .csel.on{opacity:1;border-color:#ef4444}.cprev .ck{position:absolute;top:8px;right:10px;font-size:16px}
 .dl2 s{color:#f87171}.dl2 b{color:#4ade80}
 .warn{background:#f5b30114;border:1px solid #f5b30155;color:#fde68a;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-top:12px}
 @media(max-width:800px){.how{grid-template-columns:1fr 1fr}}
@@ -320,7 +321,7 @@ function say(c,h){$('msg').className='msg '+c;$('msg').innerHTML=h}
 function lista(t,it,al,fn){if(!it.length)return'';return `<details class="lst ${al?'al':''}"><summary>${t} (${fmt(it.length)})</summary><div class="codes">${esc(it.map(fn||(x=>x)).join(', '))}</div><button class="btn sm cp" data-t="${esc(it.map(x=>typeof x==='string'?x:x.cod).join('\n'))}">Copiar códigos</button></details>`}
 
 // ---------- contingência: deixa só a janela original (a seguinte à visita)
-const CONT=()=>$('cont').checked;
+const CONT=()=>$('cont').checked;const CSEL=new Set(); // unidades marcadas para a contingência
 function visitas(u){ // cod → [7 bool] dias de visita: 01.02.78.03 da Central; se ainda não tiver, o planner publicado (pós)
   const m=new Map(),o=U[u];
   for(const a of o.rel.ativos||[])if(a[3]&&a[3].includes('1'))m.set(String(a[0]),[...a[3]].map(c=>c==='1'));
@@ -343,17 +344,20 @@ function umaJanela(M,V){ // devolve o mapa reduzido e a lista do que mudou
 const dtxt=d=>d.map((x,i)=>x?DIAS[i]:null).filter(Boolean).join('/')||'—';
 function prevCont(){
   const on=CONT();$('contL').classList.toggle('on',on);
-  $('contSub').textContent=on?'Ligado: cada PDV fica só com a janela seguinte à visita. As outras janelas saem do arquivo. A base viva e o histórico NÃO mudam; quando a contingência acabar, é só desligar e gerar de novo.':'Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).';
+  $('contSub').textContent=on?'Ligado: cada PDV fica só com a janela seguinte à visita. As outras janelas saem do arquivo. Clique nas unidades abaixo para escolher quais entram. A base viva e o histórico NÃO mudam; quando a contingência acabar, é só desligar e gerar de novo.':'Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).';
   $('gerar').textContent=on?'🚨 Gerar arquivo de contingência':'Gerar e salvar a semana';
   const us=ORDEM.filter(u=>U[u]&&U[u].A);
   $('cprev').innerHTML=us.map(u=>{const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),r=umaJanela(JB.mapa(N),visitas(u));
-    return `<div class="k"><b>${esc(NOME[u])}</b><small>${fmt(r.multi)} PDVs com mais de 1 janela</small><small style="color:${on?'#f87171':'var(--mut)'}">${fmt(r.mud.length)} ${on?'vão ficar':'ficariam'} só com a janela seguinte à visita</small>${r.semVis?`<small class="am">${fmt(r.semVis)} sem dia de visita: mantêm todas</small>`:''}</div>`}).join('');
+    const sel=CSEL.has(u);
+    return `<div class="k ${on?'csel':''} ${on&&sel?'on':''}" data-cu="${u}">${on?`<span class="ck">${sel?'☑':'☐'}</span>`:''}<b>${esc(NOME[u])}</b><small>${fmt(r.multi)} PDVs com mais de 1 janela</small><small style="color:${on?'#f87171':'var(--mut)'}">${fmt(r.mud.length)} ${on?'vão ficar':'ficariam'} só com a janela seguinte à visita</small>${r.semVis?`<small class="am">${fmt(r.semVis)} sem dia de visita: mantêm todas</small>`:''}</div>`}).join('');
 }
-$('cont').onchange=prevCont;
+$('cont').onchange=()=>{if(CONT()&&!CSEL.size)ORDEM.forEach(u=>CSEL.add(u));prevCont()};
+$('cprev').onclick=e=>{const c=e.target.closest('[data-cu]');if(!c||!CONT())return;const u=c.dataset.cu;CSEL.has(u)?CSEL.delete(u):CSEL.add(u);prevCont()};
 async function gerarCont(){
   const ref=$('ref').value.trim(),sem=$('sem').value,html=[];
   for(const k in res)delete res[k];
-  for(const u of ORDEM.filter(u=>U[u]&&U[u].A)){
+  const us=ORDEM.filter(u=>U[u]&&U[u].A&&CSEL.has(u));if(!us.length){say('err','Marque pelo menos uma unidade para a contingência.');return}
+  for(const u of us){
     const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),R1=umaJanela(JB.mapa(N),visitas(u));
     const r=J.gerarUnidade(u,R1.M,o.rel.bees,J.parseCodigos(quinzTxt[u]),ref,o.rel.cad,biResp[u]&&biResp[u].s);
     const hoje=new Date().toLocaleDateString('pt-BR').replace(/\//g,'.');
