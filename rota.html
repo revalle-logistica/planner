@@ -20,6 +20,8 @@ header{position:sticky;top:0;z-index:2000;background:rgba(11,15,23,.95);backdrop
 .top{display:flex;align-items:center;gap:10px}
 .top b{font-size:18px;font-weight:800;margin-right:auto}.top b span{color:var(--pos)}
 .top a{color:var(--mut);font-size:13px;text-decoration:none}
+.basebar{display:flex;align-items:center;gap:10px;margin-top:8px}.basebar span{font:600 13px Inter;color:var(--mut);white-space:nowrap}.basebar select{padding:9px 12px}
+.wkban{background:#3b9eff14;border:1px solid #3b9eff55;color:#bcd9ff;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.5;margin-bottom:12px}
 .sel{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin-top:10px}
 select{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:11px 12px;border-radius:11px;font:600 14px Inter;outline:none}
 select:focus{border-color:var(--pos)}
@@ -114,6 +116,7 @@ h2{margin:0 0 4px;font-size:16px;font-weight:800}
 <header><div class="hw">
   <div class="top"><b>Minha <span>rota</span></b><div class="qbox"><input id="q" type="search" placeholder="🔎 Consultar PDV (código ou nome)" autocomplete="off"><div id="qres"></div></div></div>
   <div class="sel"><select id="unit"></select><select id="gv"><option value="">Todos os GVs</option></select><select id="seller"></select></div>
+  <div class="basebar"><span>📍 Rota de</span><select id="base"><option value="p">Planner</option></select></div>
   <div class="tabs"><button class="tab on" data-t="sem">📅 Semana</button><button class="tab" data-t="dia">🧭 Roteiro do dia</button><button class="tab" data-t="jan">🚚 Janelas</button><button class="tab" data-t="chg">💬 Avisar clientes</button></div>
 </div></header>
 <div id="pdv" class="pdvov" hidden></div>
@@ -129,6 +132,31 @@ const title=s=>String(s||'').toLowerCase().replace(/(^|\s)\S/g,t=>t.toUpperCase(
 const first=s=>title(s).split(' ')[0];
 const fmtD=d=>`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
 let V,C=[],S={u:'',s:'',tab:'sem',date:null,tone:'inf'};let map,lay;
+let C0=[],BASE='p',SEMS=[];const WK={};
+const API_ROTA=(window.PLANNER_SYS_API||'').replace(/planner-api\b/,'planner-rota');
+async function rotaGet(name){const s=PlannerAuth.sess&&PlannerAuth.sess();const r=await fetch(API_ROTA,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name,k:PlannerAuth.linkK||undefined,token:s&&s.token})});const j=await r.json();if(!j.ok)throw new Error(j.error||'erro');return JSON.parse(j.content)}
+const brD=iso=>iso.split('-').reverse().slice(0,2).join('/');
+function semData(){return BASE==='p'?null:ymd(BASE)}
+async function aplicarBase(){
+  if(BASE==='p'){C=C0;return}
+  const W=WK[BASE]||(WK[BASE]=await rotaGet('rota/sem/'+BASE+'.json'));
+  const P=new Map(C0.map(c=>[c.u+'|'+c.code,c])),us=new Set(Object.keys(W.u||{}));
+  const out=C0.filter(c=>!us.has(c.u));
+  for(const u of us)for(const r of W.u[u].c||[]){const[code,setor,m,per,jan,ativo,nome]=r;if(!ativo)continue;
+    const p=P.get(u+'|'+code);const j7=jan?[...jan].map(x=>x==='N'?'0':'1').join(''):'';
+    const o=p?Object.assign({},p):{u,code,n:String(nome||code).trim(),st:'',lat:null,lon:null,city:'',qa:[],qb:[],addr:'',ult:'',jan:'',vol:null,ent:null};
+    o.sa=p?p.sb:'';o.pa=p?p.pb:'';o.ma=p?p.mb:'';o.ja=p?p.jb:'';
+    o.sb=String(setor);o.pb=per;o.mb=m;o.jb=j7;out.push(o)}
+  C=out;
+}
+async function carregarSemanas(){
+  try{const ix=await rotaGet('rota/sem/index.json');SEMS=(ix.semanas||[]).map(x=>x.id)}catch(e){SEMS=[]}
+  $('base').innerHTML=`<option value="p">Planner (vigência ${fmtD(vigDate())})</option>`+SEMS.map(w=>`<option value="${w}">Semana ${brD(w)} (rota atual)</option>`).join('');
+  $('base').value=BASE;
+}
+$('base').onchange=async e=>{BASE=e.target.value;$('main').innerHTML='<div class="empty">Carregando a rota…</div>';
+  try{await aplicarBase();const d=semData();if(d)S.date=d;else{const t=today();S.date=t<vigDate()?vigDate():t}fillSellers();go()}
+  catch(err){BASE='p';$('base').value='p';C=C0;go();alert('Não consegui abrir essa semana: '+err.message)}};
 
 (async()=>{try{
   const idx=await PlannerData.json('index.json');
@@ -139,6 +167,7 @@ let V,C=[],S={u:'',s:'',tab:'sem',date:null,tone:'inf'};let map,lay;
   V.names=V.sellers;
   for(const r of V.clients){const[u,code,n,st,sa,pa,ma,sb,pb,mb,lat,lon,city,qa,qb,addr,ult,jan]=r;
     if(!mb)continue;C.push({u,code,n:n.trim(),st,sa,pa,ma,sb,pb,mb,lat,lon,city,qa,qb:qb||[],addr,ult,jan,vol:r[18],ent:r[19],ja:r[20]||'',jb:r[21]||''})}
+  C0=C;
   let saved={};try{saved=JSON.parse(localStorage.getItem('minhaRota')||'{}')}catch(e){}
   if(V.link){h.u=V.link.unb;h.s=V.link.setor;document.querySelector('.sel').style.display='none'}
   S.u=h.u||saved.u||V.units[0].id;if(!V.units.some(x=>x.id===S.u))S.u=V.units[0].id;
@@ -151,6 +180,7 @@ let V,C=[],S={u:'',s:'',tab:'sem',date:null,tone:'inf'};let map,lay;
   $('unit').value=S.u;fillSellers();
   const t=today();S.date=t<vigDate()?vigDate():t;
   go();
+  carregarSemanas();
 }catch(e){$('main').innerHTML=`<div class="card"><h2>Não foi possível abrir a rota</h2><div class="sub">${esc(e.message)}</div></div>`;document.querySelector('.sel')&&(document.querySelector('.sel').style.display='none')}})();
 function sname(s){return 'Setor '+s}
 // ---------- consulta de PDV (visita + janela, antes × depois)
@@ -217,11 +247,11 @@ function hello(){
   const novos=mine.filter(c=>c.sa!==S.s).length,sairam=before.filter(c=>c.sb!==S.s).length;
   const mud=mine.filter(c=>c.sa===S.s&&(dayTxt(c.ma)!==dayTxt(c.mb)||c.pa!==c.pb||c.ma!==c.mb)).length;
   const nm=title(sname(S.s));
-  return `<div class="card"><div class="hello"><div class="av">${esc(S.s)}</div><div><h2>Olá! 👋</h2><div class="sub">Setor ${esc(S.s)} · planner com vigência em <b style="color:var(--txt)">${fmtD(vigDate())}</b></div></div></div>
+  return (BASE==='p'?'':`<div class="wkban">📍 Você está vendo a <b>rota da semana ${brD(BASE)}</b>, dos relatórios de visitas (01.02.78.03) e janelas da semana. Os números de <b>+/−</b> e “antes” comparam com o planner (vigência ${fmtD(vigDate())}).</div>`)+`<div class="card"><div class="hello"><div class="av">${esc(S.s)}</div><div><h2>Olá! 👋</h2><div class="sub">Setor ${esc(S.s)} · ${BASE==='p'?`planner com vigência em <b style="color:var(--txt)">${fmtD(vigDate())}</b>`:`rota da semana <b style="color:var(--txt)">${brD(BASE)}</b> · comparada ao planner`}</div></div></div>
   <div class="stats"><div class="st"><b>${mine.length}</b><small>Clientes</small></div><div class="st"><b class="up">+${novos}</b><small>Novos</small></div><div class="st"><b class="down">−${sairam}</b><small>Saíram</small></div><div class="st"><b style="color:var(--blue)">${mud}</b><small>Mudaram</small></div></div>${mine.some(c=>c.vol!=null)?`<div class="sub" style="margin-top:10px">Volume da sua carteira: <b style="color:var(--txt)">${f1(mine.reduce((a,c)=>a+(c.vol||0),0))}</b>/mês (antes ${f1(before.reduce((a,c)=>a+(c.vol||0),0))}) · média de ago a out</div>`:''}</div>`;
 }
 function renderWeek(){
-  const m0=monday(S.date<vigDate()?vigDate():monday(today())<monday(vigDate())?vigDate():today());
+  const m0=BASE!=='p'?monday(ymd(BASE)):monday(S.date<vigDate()?vigDate():monday(today())<monday(vigDate())?vigDate():today());
   const t=today();
   let h='<div class="h"></div>'+DAYS.slice(0,6).map(d=>`<div class="h">${d}</div>`).join('');
   for(let w=0;w<4;w++){const wm=addDays(m0,w*7);
@@ -231,7 +261,7 @@ function renderWeek(){
   // load by weekday
   const per=DAYS.slice(0,6).map((_,d)=>{let k=0,a=0;for(const c of C){if(c.u!==S.u)continue;if(c.sb===S.s&&daysOf(c.mb).includes(d))k++;if(c.sa===S.s&&daysOf(c.ma).includes(d))a++}return[k,a]});
   const mx=Math.max(1,...per.flat());
-  $('main').innerHTML=hello()+`<div class="card"><h2>📅 Próximas 4 semanas</h2><div class="sub">Número de clientes a visitar em cada dia. Embaixo, a diferença para o planner anterior. Toque num dia para ver o roteiro.</div><div class="cal" id="cal">${h}</div>
+  $('main').innerHTML=hello()+`<div class="card"><h2>📅 Próximas 4 semanas</h2><div class="sub">Número de clientes a visitar em cada dia. Embaixo, a diferença para ${BASE==='p'?'o planner anterior':'o planner'}. Toque num dia para ver o roteiro.</div><div class="cal" id="cal">${h}</div>
   <div class="note">S1–S4 = semana do ciclo do planner. Considerei que a semana de ${fmtD(vigDate())} é a S${V.s1||1}.</div></div>
   <div class="card"><h2>⚖️ Carteira por dia da semana</h2><div class="sub">Clientes com visita em cada dia (em ao menos uma semana do ciclo): antes × depois.</div>
   <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:150px;margin-top:14px">${per.map(([k,a],d)=>`<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end"><div style="display:flex;gap:3px;align-items:flex-end;height:110px;width:100%;justify-content:center"><div title="Antes ${a}" style="width:38%;height:${a/mx*100}%;background:var(--pre);border-radius:4px 4px 1px 1px"></div><div title="Depois ${k}" style="width:38%;height:${k/mx*100}%;background:var(--pos);border-radius:4px 4px 1px 1px"></div></div><div style="font-size:12px;font-weight:700;margin-top:6px">${DAYS[d]}</div><div style="font-size:11px;color:var(--mut)">${a}→<b style="color:var(--txt)">${k}</b></div></div>`).join('')}</div></div>`;

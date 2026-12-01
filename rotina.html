@@ -735,6 +735,20 @@ function parsePed(text,name,st,log){const L=lines(text);const H=L[0].replace(/^�
   if(!n)throw new Error('Nenhum pedido lido: confira se o arquivo é o relatório de pedidos do roteirizador (colunas Pedido, Roteirizado, Data de entrega original)');
   const lim=mx-400;for(const p in P)if(P[p][1]<lim)delete P[p];
   st.impAt=st.impAt||{};st.impAt['ped|'+u]=new Date().toISOString();log(`Relatório de pedidos · ${u} · ${n} pedidos de ${br(dstr(mn))} a ${br(dstr(mx))} · ${nr} não roteirizados`)}
+async function publicarRota(st,msgs){try{
+  const rec=Date.now()-15*60000,imp=st.impAt||{};if(!Object.keys(imp).some(k=>/^(vis|jan)\|/.test(k)&&new Date(imp[k]).getTime()>rec))return;
+  const DDCR={'1031287':'Alagoinhas','1031295':'Serrinha','826588':'Ribeira do Pombal','983616':'Paulo Afonso'};const unbOf=u=>Object.keys(DDCR).find(k=>DDCR[k]===u);
+  const ws=new Set();for(const u in st.units){const vk=Object.keys(st.units[u].vis||{}).sort();vk.slice(-2).forEach(w=>ws.add(w))}
+  let ix={semanas:[]};try{ix=JSON.parse(await PlannerData.text('rota/sem/index.json'))}catch(e){}
+  for(const w of [...ws].sort().slice(-2)){const out={sem:w,em:new Date().toISOString(),u:{}};
+    for(const u in st.units){const U=st.units[u],V=(U.vis||{})[w],unb=unbOf(u);if(!V||!unb)continue;
+      const jk=Object.keys(U.jan||{}).sort();let jw=null;for(const k of jk)if(k<=addD(w,6))jw=k;const J=jw?U.jan[jw]:{};
+      out.u[unb]={jan:jw,c:Object.keys(V).map(c=>{const r=V[c];let m='';for(let k=0;k<28;k++)m+=(r[1]>>>k)&1?'1':'0';return[c,r[0],m,r[3],J[c]||'',r[2],(U.vnm||{})[c]||'']})}}
+    const us=Object.keys(out.u);if(!us.length)continue;
+    await PlannerData.put('rota/sem/'+w+'.json',JSON.stringify(out));
+    ix.semanas=(ix.semanas||[]).filter(x=>x.id!==w).concat([{id:w,unidades:us,em:out.em}]).sort((a,b)=>b.id.localeCompare(a.id));
+    msgs.push(`<div class="ok">✓ Minha rota: semana de ${br(w)} publicada para os vendedores</div>`)}
+  await PlannerData.put('rota/sem/index.json',JSON.stringify(ix))}catch(e){msgs.push(`<div class="err">✗ Minha rota não atualizada: ${esc(e.message)}</div>`)}}
 async function paraCentral(files,log){try{
   const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\.02\.78\.03|janela/i.test(f.name));if(!vs.length)return;
   let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
@@ -1595,7 +1609,7 @@ function bind(){initMaps();document.querySelectorAll('[data-bfm]').forEach(b=>b.
     $('#crAdd').onclick=()=>{C.push(['Nova etapa','','','Não iniciado']);setLS('planner-crono',C);render()}}
   const fi=$('#fileIn'),dr=$('#drop');if(fi){const go=async files=>{const log=$('#impLog');log.innerHTML='Lendo arquivos…';const msgs=[];const st=JSON.parse(JSON.stringify(ST));
       await importFiles([...files],st,m=>msgs.push(`<div class="ok">✓ ${esc(m)}</div>`),(f,e)=>msgs.push(`<div class="err">✗ ${esc(f)}: ${esc(e)}</div>`));
-      ST=st;msgs.push(await salvarEstado());
+      ST=st;msgs.push(await salvarEstado());await publicarRota(ST,msgs);
       render();$('#impLog').innerHTML=msgs.join('')};
     fi.onchange=()=>go(fi.files);dr.ondragover=e=>{e.preventDefault();dr.classList.add('on')};dr.ondragleave=()=>dr.classList.remove('on');dr.ondrop=e=>{e.preventDefault();dr.classList.remove('on');go(e.dataTransfer.files)};
     
@@ -1662,7 +1676,7 @@ async function runDirImport(list,seen,head){const msgs=[];const st=JSON.parse(JS
   const t0=Date.now();const pg=(i,n,f)=>{const el=$('#impLog');if(el)el.innerHTML=`<div class="note" style="font-size:14px"><b>Importando ${i} de ${n}:</b> ${esc(f.name)} (${(f.size/1048576).toFixed(1)} MB) · ${Math.round((Date.now()-t0)/1000)} s</div><div class="sbar" style="margin-top:6px;max-width:420px"><i style="width:${Math.round((i-1)/n*100)}%;background:#2563EB"></i></div>`};
   await importFiles(list.map(withDate),st,m=>msgs.push(`<div class="ok">✓ ${esc(m)}</div>`),(f,e)=>{bad.add(f.replace(/_\d{2}\.\d{2}\.20\d{2}(\.[^.]+)$/,'$1'));bad.add(f);msgs.push(`<div class="err">✗ ${esc(f)}: ${esc(e)}</div>`)},pg);
   list.forEach(x=>{if(!bad.has(x.f.name))seen[x.p]=x.k});await IDB.set('dirSeen',seen);
-  ST=st;msgs.push(await salvarEstado());
+  ST=st;msgs.push(await salvarEstado());await publicarRota(ST,msgs);
   render();$('#impLog').innerHTML=head+msgs.join('')+dirTable(seen);bindDirTable()}
 function bindDirTable(){const d=$('#dirDet');if(d)d.ontoggle=()=>{UI.dirOpen=d.open};document.querySelectorAll('[data-reimp]').forEach(b=>b.onclick=async()=>{const x=DIRALL[+b.dataset.reimp];if(!x)return;b.textContent='Importando…';b.disabled=true;
   try{const f=await x.h.getFile();const y={...x,f,k:f.size+'|'+f.lastModified};const seen=(await IDB.get('dirSeen'))||{};await runDirImport([y],seen,`<div class="note">Reimportado: ${esc(x.p)}</div>`)}catch(e){alertMsg('Pasta: '+e.message)}})}

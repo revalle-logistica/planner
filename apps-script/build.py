@@ -167,6 +167,22 @@ js = js.replace("async function importFiles(files,st,log,err,prog){", """async f
   if(mud)await PlannerData.put('rel/index.json',JSON.stringify(IX))}catch(e){log('Central de relatórios não atualizada: '+e.message)}}
 async function importFiles(files,st,log,err,prog){await paraCentral(files,log);""",1)
 #_a="await importFiles([...files],st,m=>msgs.push(`<div class=\\"ok\\">✓ ${esc(m)}</div>`),(f,e)=>msgs.push(`<div class=\\"err\\">✗ ${esc(f)}: ${esc(e)}</div>`));"
+# Minha rota: publica a rota semanal (01.02.78.03 + janelas) em rota/sem/<semana>.json para a tela Minha rota
+js = js.replace("async function paraCentral(files,log){", """async function publicarRota(st,msgs){try{
+  const rec=Date.now()-15*60000,imp=st.impAt||{};if(!Object.keys(imp).some(k=>/^(vis|jan)\\|/.test(k)&&new Date(imp[k]).getTime()>rec))return;
+  const DDCR={'1031287':'Alagoinhas','1031295':'Serrinha','826588':'Ribeira do Pombal','983616':'Paulo Afonso'};const unbOf=u=>Object.keys(DDCR).find(k=>DDCR[k]===u);
+  const ws=new Set();for(const u in st.units){const vk=Object.keys(st.units[u].vis||{}).sort();vk.slice(-2).forEach(w=>ws.add(w))}
+  let ix={semanas:[]};try{ix=JSON.parse(await PlannerData.text('rota/sem/index.json'))}catch(e){}
+  for(const w of [...ws].sort().slice(-2)){const out={sem:w,em:new Date().toISOString(),u:{}};
+    for(const u in st.units){const U=st.units[u],V=(U.vis||{})[w],unb=unbOf(u);if(!V||!unb)continue;
+      const jk=Object.keys(U.jan||{}).sort();let jw=null;for(const k of jk)if(k<=addD(w,6))jw=k;const J=jw?U.jan[jw]:{};
+      out.u[unb]={jan:jw,c:Object.keys(V).map(c=>{const r=V[c];let m='';for(let k=0;k<28;k++)m+=(r[1]>>>k)&1?'1':'0';return[c,r[0],m,r[3],J[c]||'',r[2],(U.vnm||{})[c]||'']})}}
+    const us=Object.keys(out.u);if(!us.length)continue;
+    await PlannerData.put('rota/sem/'+w+'.json',JSON.stringify(out));
+    ix.semanas=(ix.semanas||[]).filter(x=>x.id!==w).concat([{id:w,unidades:us,em:out.em}]).sort((a,b)=>b.id.localeCompare(a.id));
+    msgs.push(`<div class="ok">✓ Minha rota: semana de ${br(w)} publicada para os vendedores</div>`)}
+  await PlannerData.put('rota/sem/index.json',JSON.stringify(ix))}catch(e){msgs.push(`<div class="err">✗ Minha rota não atualizada: ${esc(e.message)}</div>`)}}
+async function paraCentral(files,log){""",1)
 # vendedor só pelo código do setor (sem nome)
 rep("<div class=\"sub\">Setor ${esc(UI.setor)} · ${esc(s.vn[UI.setor]||'')}</div>", "<div class=\"sub\">Setor ${esc(UI.setor)}</div>")
 # preferências de tela continuam no navegador; o resto vai para o Drive
@@ -180,6 +196,8 @@ rep("function setLS(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){
 js = js.replace("if(!(await IDB.set('state',ST)))msgs.push('<div class=\"err\">Não consegui salvar no navegador; os dados valem até fechar a página.</div>');",
                 "msgs.push(await salvarEstado());")
 assert "IDB.set('state'" not in js
+js = js.replace("ST=st;msgs.push(await salvarEstado());", "ST=st;msgs.push(await salvarEstado());await publicarRota(ST,msgs);")
+assert js.count("await publicarRota(ST,msgs)")==2
 rep("$('#reset').onclick=()=>{IDB.del('state');ST=DEFAULT_STATE;render()};", "")
 rep("render();$('#impLog').innerHTML=head+msgs.join('')+'<div class=\"note\">Clique em \"Baixar com dados\" para salvar o HTML atualizado.</div>'+dirTable(seen);",
     "render();$('#impLog').innerHTML=head+msgs.join('')+dirTable(seen);")
