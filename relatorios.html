@@ -88,6 +88,7 @@ const dth=s=>s?new Date(s).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'
 const ABR={'1031287':'ALA','1031295':'SER','826588':'POM','983616':'PAF'};
 const TXT={ok:'Em dia',atualizar:'Atualizar',atrasado:'Atrasado',nunca:'Nunca enviado'};
 let IX={r:{}},CODES=new Map(),alvo=null;
+const VIA_ROT=['bees','010278']; // chegam pelas Bases da rotina (importação da pasta semanal)
 
 async function load(){
   try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
@@ -112,11 +113,11 @@ function cel(id,u){const x=(IX.r[id]||{})[u];const r=R.CATALOGO.find(c=>c.id===i
 function render(){
   let ok=0,at=0,ar=0;
   $('tbl').innerHTML=`<thead><tr><th>Relatório</th><th>Frequência</th>${R.ORDEM.map(u=>`<th>${ABR[u]}</th>`).join('')}<th></th></tr></thead><tbody>`+R.CATALOGO.map(r=>`<tr>
-    <td class="rn"><b>${esc(r.nome)}</b><span class="cd">${esc(r.cod)}</span><small>${esc(r.desc)}</small></td>
+    <td class="rn"><b>${esc(r.nome)}</b><span class="cd">${esc(r.cod)}</span>${VIA_ROT.includes(r.id)?'<span class="cd" style="background:#3b9eff22;color:#60a5fa">vem das Bases da rotina</span>':''}<small>${esc(r.desc)}</small></td>
     <td class="fq">${R.FREQ[r.freq]}</td>
     ${R.ORDEM.map(u=>{const{x,s}=cel(r.id,u);if(r.freq==='semanal'){if(s==='ok')ok++;else if(s==='atualizar')at++;else ar++}
       return `<td><button class="st s-${s}" data-r="${r.id}" data-u="${u}" title="${esc(R.UNIDADES[u])}">${TXT[s]}<small>${x?dt(x.em):'—'}</small></button></td>`}).join('')}
-    <td class="ac"><button class="btn up" data-r="${r.id}">Subir</button></td></tr>`).join('')+'</tbody>';
+    <td class="ac">${VIA_ROT.includes(r.id)?'<a class="btn" href="rotina.html?m=imp" title="Importe o arquivo nas Bases da rotina: ele atualiza aqui sozinho">Abrir rotina</a>':`<button class="btn up" data-r="${r.id}">Subir</button>`}</td></tr>`).join('')+'</tbody>';
   $('sum').innerHTML=`<div class="r"><b>${ar}</b><small>atrasados ou nunca enviados</small></div><div class="a"><b>${at}</b><small>para atualizar esta semana</small></div><div class="g"><b>${ok}</b><small>em dia</small></div><div><b>${fmt(R.CATALOGO.filter(c=>c.freq==='semanal').length)}</b><small>relatórios semanais × 4 unidades</small></div>`;
   try{sessionStorage.removeItem('plannerRelPend')}catch(e){}
 }
