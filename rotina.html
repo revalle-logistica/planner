@@ -736,7 +736,7 @@ function parsePed(text,name,st,log){const L=lines(text);const H=L[0].replace(/^�
   const lim=mx-400;for(const p in P)if(P[p][1]<lim)delete P[p];
   st.impAt=st.impAt||{};st.impAt['ped|'+u]=new Date().toISOString();log(`Relatório de pedidos · ${u} · ${n} pedidos de ${br(dstr(mn))} a ${br(dstr(mx))} · ${nr} não roteirizados`)}
 async function paraCentral(files,log){try{
-  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\.02\.78\.03|Janelas de Entrega/i.test(f.name));if(!vs.length)return;
+  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\.02\.78\.03|janela/i.test(f.name));if(!vs.length)return;
   let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
   const semOf=n=>{const m=n.match(/(\d{2})\.(\d{2})\.(\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
   const me=(window.PlannerAuth&&PlannerAuth.user&&(PlannerAuth.user()||{}).email)||'';let mud=0;

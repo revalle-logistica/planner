@@ -151,7 +151,7 @@ js = js.replace(" {id:'num',n:'Números do planner'", " {id:'vj',n:'Visita × ja
 js = js.replace("'res','todos','setor','dia','pdvvol','num','alt'].includes(id),usaK=['todos','setor','dia','pdvvol']", "'res','todos','setor','dia','pdvvol','vj','num','alt'].includes(id),usaK=['todos','setor','dia','pdvvol','vj']",1)
 # 01.02.78.03 importado nas Bases da rotina também alimenta a Central de relatórios (Janelas BEES), só se for a semana mais nova
 js = js.replace("async function importFiles(files,st,log,err,prog){", """async function paraCentral(files,log){try{
-  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\\.02\\.78\\.03|Janelas de Entrega/i.test(f.name));if(!vs.length)return;
+  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\\.02\\.78\\.03|janela/i.test(f.name));if(!vs.length)return;
   let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
   const semOf=n=>{const m=n.match(/(\\d{2})\\.(\\d{2})\\.(\\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
   const me=(window.PlannerAuth&&PlannerAuth.user&&(PlannerAuth.user()||{}).email)||'';let mud=0;
