@@ -10,6 +10,7 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="js/rotina-mun.js"></script>
 <script src="js/api.js"></script>
+<script src="js/relatorios-core.js"></script>
 <style>
 .rt{
   --bg:#ECEDEF; --slide:#FFFFFF; --ink:#1E1E1E; --muted:#6B6F76; --line:#D5D8DC; --hl:#BDBDBD;
@@ -734,7 +735,22 @@ function parsePed(text,name,st,log){const L=lines(text);const H=L[0].replace(/^�
   if(!n)throw new Error('Nenhum pedido lido: confira se o arquivo é o relatório de pedidos do roteirizador (colunas Pedido, Roteirizado, Data de entrega original)');
   const lim=mx-400;for(const p in P)if(P[p][1]<lim)delete P[p];
   st.impAt=st.impAt||{};st.impAt['ped|'+u]=new Date().toISOString();log(`Relatório de pedidos · ${u} · ${n} pedidos de ${br(dstr(mn))} a ${br(dstr(mx))} · ${nr} não roteirizados`)}
-async function importFiles(files,st,log,err,prog){
+async function paraCentral(files,log){try{
+  const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\.02\.78\.03/.test(f.name));if(!vs.length)return;
+  let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
+  const semOf=n=>{const m=n.match(/(\d{2})\.(\d{2})\.(\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
+  const me=(window.PlannerAuth&&PlannerAuth.user&&(PlannerAuth.user()||{}).email)||'';let mud=0;
+  for(const f of vs){let t;
+    if(/\.xlsx$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});t=XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]],{FS:';'})}
+    else{const b=await f.arrayBuffer();try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){t=new TextDecoder('windows-1252').decode(b)}}
+    const sem=semOf(f.name);
+    for(const i of (R.ler(f.name,t,{})||[]).filter(i=>i.id==='010278'&&R.UNIDADES[i.unb])){
+      const at=((IX.r||{})['010278']||{})[i.unb];if(at&&at.semana&&at.semana>sem)continue;
+      await PlannerData.put(R.caminho('010278',i.unb,'json'),i.conteudo);
+      IX.r['010278']=IX.r['010278']||{};IX.r['010278'][i.unb]={em:new Date().toISOString(),por:me,n:i.linhas,orig:f.name,semana:sem,kb:Math.round(i.conteudo.length/1024)};mud++;
+      log(`01.02.78.03 · ${R.UNIDADES[i.unb]} também atualizado na Central de relatórios (Janelas BEES)`)}}
+  if(mud)await PlannerData.put('rel/index.json',JSON.stringify(IX))}catch(e){log('Central de relatórios não atualizada: '+e.message)}}
+async function importFiles(files,st,log,err,prog){await paraCentral(files,log);
   let ii=0;for(const f of files){ii++;if(prog){prog(ii,files.length,f);await new Promise(r=>setTimeout(r,30))}
     try{
       const buf=await f.arrayBuffer();
