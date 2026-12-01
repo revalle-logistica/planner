@@ -153,7 +153,7 @@ js = js.replace("'res','todos','setor','dia','pdvvol','num','alt'].includes(id),
 js = js.replace("async function importFiles(files,st,log,err,prog){", """async function paraCentral(files,log){try{
   const R=window.Relatorios;if(!R||!window.PlannerData)return;const vs=[...files].filter(f=>/01\\.02\\.78\\.03|janela/i.test(f.name));if(!vs.length)return;
   let IX;try{IX=JSON.parse(await PlannerData.text('rel/index.json'))}catch(e){IX={r:{}}}
-  const semOf=n=>{const m=n.match(/(\\d{2})\\.(\\d{2})\\.(\\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
+  const semOf=n=>{n=n.replace(/01\\.02\\.78\\.03/g,'');const m=n.match(/(\\d{2})\\.(\\d{2})\\.(\\d{2,4})/);return m?`${m[3].length===2?'20'+m[3]:m[3]}-${m[2]}-${m[1]}`:new Date().toISOString().slice(0,10)};
   const me=(window.PlannerAuth&&PlannerAuth.user&&(PlannerAuth.user()||{}).email)||'';let mud=0;
   for(const f of vs){let t;
     if(/\\.xlsx$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});t=XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]],{FS:';'})}
