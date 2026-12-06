@@ -728,7 +728,25 @@ Deno.serve(async req => {
       await flush_(); res.ok = true; Object.defineProperty(res, '_mails', { value: mails }); return res;
     } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   };
+  // Login único (base Log Revalle): antes do login/cadastro, o banco decide qual senha vale (login único > GEF > Planner)
+  // e deixa o hash do Planner igual; depois de trocar a senha, a nova vale em todos os sistemas.
+  let pre = null, bq = {};
+  try { bq = JSON.parse(texto || '{}'); } catch (e) {}
+  const emailQ = String(bq.email || '').toLowerCase().trim(), senhaQ = String(bq.senha || '');
+  if ((bq.action === 'login' || bq.action === 'signup') && emailQ && senhaQ) {
+    const { data } = await SB.rpc('conta_unificar', { p_email: emailQ, p_senha: senhaQ, p_sistema: 'planner' });
+    pre = data || {};
+    if (pre.acao === 'erro') return json({ ok: false, error: pre.msg });
+  }
+  let emailTroca = '';
+  if (bq.action === 'senha' && bq.token) { const { data } = await SB.from('planner_sessoes').select('email').eq('token', String(bq.token)).maybeSingle(); emailTroca = data ? data.email : ''; }
   const res = await ALS.run({}, run);
+  const criarConta = async (email, senha, nome) => { try { await SB.auth.admin.createUser({ email, password: senha, email_confirm: true, user_metadata: { nome } }); } catch (e) {} };
+  if (res.ok && pre && (pre.acao === 'criar' || (pre.acao === 'livre' && bq.action === 'signup'))) await criarConta(emailQ, senhaQ, pre.nome || String(bq.nome || ''));
+  if (res.ok && bq.action === 'senha' && emailTroca && bq.nova) {
+    const { data } = await SB.rpc('conta_definir_senha', { p_email: emailTroca, p_senha: String(bq.nova) });
+    if (data && data.acao === 'criar') await criarConta(emailTroca, String(bq.nova), '');
+  }
   // e-mails fora da fila (o Apps Script consulta de volta esta função antes de enviar)
   for (const m of (res._mails || [])) { try { await fetch(OLD_API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'mail.notify', email: m.email, tipo: m.tipo }) }); } catch (e) {} }
   return json(res);
