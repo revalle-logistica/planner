@@ -4,7 +4,7 @@
 (function () {
   var KEY = 'plannerSess';
   // telas e perfis que podem abrir (admin pode tudo)
-  var PERM = { 'index.html': ['gv', 'gerente', 'sns'], 'painel.html': ['gv', 'gerente', 'sns'], 'rota.html': ['gv', 'gerente', 'sns'], 'critica.html': ['gv', 'gerente', 'sns'], 'links.html': ['gv', 'gerente', 'sns'], 'rotina.html': ['gv', 'gerente', 'sns'], 'oportunidades.html': ['gv', 'gerente', 'sns'], 'sns.html': ['gv', 'gerente', 'sns'] };
+  var PERM = { 'index.html': ['gv', 'gerente', 'sns', 'leitura'], 'painel.html': ['gv', 'gerente', 'sns', 'leitura'], 'rota.html': ['gv', 'gerente', 'sns', 'leitura'], 'critica.html': ['gv', 'gerente', 'sns'], 'links.html': ['gv', 'gerente', 'sns'], 'rotina.html': ['gv', 'gerente', 'sns', 'leitura'], 'oportunidades.html': ['gv', 'gerente', 'sns', 'leitura'], 'sns.html': ['gv', 'gerente', 'sns'] };
   var PUBLIC = { 'login.html': 1 };
   var page = location.pathname.split('/').pop() || 'index.html';
   var params = new URLSearchParams(location.search);

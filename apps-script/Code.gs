@@ -105,7 +105,7 @@ function session(b, perfis) {
 }
 function pub(u) { return { email: u.email, nome: u.nome, area: u.area, perfil: u.perfil, status: u.status, criado: u.criado, aprovado_em: u.aprovado_em, ultimo_acesso: u.ultimo_acesso }; }
 function adm_(u) { return u.perfil === 'admin' || u.perfil === 'logistica'; }
-function veTudo_(u) { return adm_(u) || u.perfil === 'gerente'; }
+function veTudo_(u) { return adm_(u) || u.perfil === 'gerente' || u.perfil === 'leitura'; } // leitura: vê tudo, mas só nas ações de consulta
 // SNS: vinculado a um ou mais GVs e a uma revenda (Agreste = Alagoinhas + Serrinha · Nordeste = Ribeira do Pombal + Paulo Afonso)
 const REVENDAS = { Agreste: /alagoinhas|serrinha/i, Nordeste: /pombal|paulo\s*afonso/i };
 function vinculo_(email) { const v = rows('SnsVinculo').find(x => x.sns_email === email); return v ? { gvs: v.gvs ? v.gvs.split(',').filter(Boolean) : [], revenda: v.revenda, unidades: v.unidades ? v.unidades.split(',').filter(Boolean) : [] } : { gvs: [], revenda: '', unidades: [] }; }
@@ -346,7 +346,7 @@ const ACTIONS = {
     });
   },
   'sns.list'(b) {
-    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']); const v = String(b.v || '');
+    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']); const v = String(b.v || '');
     const vins = rows('SnsVinculo');
     const meus = u.perfil === 'gv' ? new Set(vins.filter(x => x.gvs.split(',').indexOf(u.email) >= 0).map(x => x.sns_email)) : null;
     const it = rows('PedidosSNS').filter(r => (!v || r.v === v) && (veTudo_(u) || (u.perfil === 'sns' ? r.sns_email === u.email : meus.has(r.sns_email))));
@@ -372,7 +372,7 @@ const ACTIONS = {
       const u = userOf(b.email); if (!u) throw new Error('Usuário não encontrado');
       if (u.email === a.email && (b.status && b.status !== 'ativo' || b.perfil && b.perfil !== 'admin')) throw new Error('Você não pode tirar o seu próprio acesso de administrador');
       const p = {};
-      if (b.perfil) { if (['admin', 'logistica', 'gerente', 'gv', 'sns'].indexOf(b.perfil) < 0) throw new Error('Perfil inválido'); p.perfil = b.perfil; }
+      if (b.perfil) { if (['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura'].indexOf(b.perfil) < 0) throw new Error('Perfil inválido'); p.perfil = b.perfil; }
       if (b.status) { if (['ativo', 'bloqueado', 'recusado'].indexOf(b.status) < 0) throw new Error('Situação inválida'); p.status = b.status; }
       if (p.status === 'ativo' && u.status === 'pendente') { p.aprovado_por = a.email; p.aprovado_em = now(); if (!p.perfil && !u.perfil) p.perfil = 'gv'; }
       update('Usuarios', u._row, p);
@@ -405,7 +405,7 @@ const ACTIONS = {
 
   // links dos vendedores (administrador e gerente: todos · GV: só a equipe)
   'links.list'(b) {
-    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']);
+    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']);
     const meus = equipeEmails_(u), vinU = u.perfil === 'sns' ? vinculo_(u.email) : null; const eq = rows('Equipes').filter(e => veTudo_(u) || (meus.indexOf(e.gv_email) >= 0 && (!vinU || snsUnidadeOk_(vinU, e.unb))));
     const mine = new Set(eq.map(e => e.unb + '|' + e.setor));
     const links = rows('Links').filter(l => l.ativo === 'sim' && (veTudo_(u) || mine.has(l.unb + '|' + l.setor)))
@@ -443,7 +443,7 @@ const ACTIONS = {
 
   // dados (planner, relatórios, janelas)
   'data.get'(b) {
-    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']), nome = String(b.name || '');
+    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']), nome = String(b.name || '');
     if (!adm_(u) && !(nome === 'index.json' || /^v\/[\w-]+\.json$/.test(nome) || /^rotina\/(estado\.gz|meta\.json|ls\.json)$/.test(nome) || /^rel\/(index\.json|coord\/\d+\.json)$/.test(nome) || nome === 'janelas/ajustes-hist.json')) throw new Error('Sem permissão para este arquivo');
     return readFile(nome);
   },
@@ -454,7 +454,7 @@ const ACTIONS = {
   },
   // anotações do time (Oportunidades): qualquer usuário registra; muda/exclui quem escreveu ou o administrador
   'notas.list'(b) {
-    session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']); const t = String(b.tipo || '');
+    session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']); const t = String(b.tipo || '');
     return { notas: rows('Notas').filter(n => n.excluida !== 'sim' && (!t || n.tipo === t)).map(notaPub_) };
   },
   'notas.add'(b) {

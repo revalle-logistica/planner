@@ -62,7 +62,7 @@ const ASYNC = {
     return { enviar: true, email: u.email, nome: u.nome, perfil: u.perfil };
   },
   async 'mail.done'(b) { const u = userOf(b.email); if (u) log(u.email, b.ok ? 'email' : 'email.erro', String(b.tipo || '')); return {}; },
-  async 'crit.list'(b) { session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']); return { items: (await critRows_({ v: String(b.v || '') })).map(critOut_) }; },
+  async 'crit.list'(b) { session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']); return { items: (await critRows_({ v: String(b.v || '') })).map(critOut_) }; },
   async 'crit.submit'(b) {
     session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']);
     const v = String(b.v || ''), gv = String(b.gv || '').trim(), units = (b.units || []).map(String); if (!v || !gv) throw new Error('Planner e nome do GV são obrigatórios');
@@ -91,7 +91,7 @@ const ASYNC = {
   },
   // arquivos grandes: o navegador baixa direto do Storage por um link temporário
   async 'data.get'(b) {
-    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns']), nome = String(b.name || '');
+    const u = session(b, ['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura']), nome = String(b.name || '');
     if (!adm_(u) && !(nome === 'index.json' || /^v\/[\w-]+\.json$/.test(nome) || /^rotina\/(estado\.gz|meta\.json|ls\.json)$/.test(nome) || /^rel\/(index\.json|coord\/\d+\.json)$/.test(nome) || nome === 'janelas/ajustes-hist.json')) throw new Error('Sem permissão para este arquivo');
     const a = fileRow(nome); if (!a) throw new Error('not_found: ' + nome);
     if (b.tem && b.tem === a.atualizado) return { same: true, atualizado: a.atualizado }; // o navegador já tem esta versão guardada
