@@ -276,7 +276,7 @@ async function publish(){
   $('tokModal').style.display='none';const pin=$('tok').value.trim();if(!pin&&!PlannerAPI.semPin){$('tokModal').style.display='flex';return}
   try{say('info','Salvando parecer…');const r=await PlannerAPI.post({action:'parecer',pin,updates:[...PEND.values()]});
     try{if($('rem').checked)localStorage.setItem('plannerPin',pin)}catch(e){}
-    PEND=new Map();setDirty(false);say('ok',`✓ ${r.updated} parecer(es) salvos. O time e os GVs já veem.`);await refresh(false);
+    PEND=new Map();setDirty(false);say('ok',`✓ ${r.updated} parecer(es) salvos. O time e os GVs já veem.`);await refresh(false);try{PlannerShell.refreshBadge()}catch(e){}
   }catch(e){if(/PIN/i.test(e.message)){$('tok').value='';try{localStorage.removeItem('plannerPin')}catch(x){}}say('err','Não consegui salvar: '+esc(e.message))}
 }
 function exportXLS(){
