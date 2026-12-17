@@ -170,8 +170,8 @@ a.map{color:#93c5fd;font-size:12px}
     <h2><span class="n">4</span>Gerar e salvar</h2>
     <div class="sub">Gera os arquivos e grava a semana: a base viva de cada unidade passa a ter os ajustes, os PDVs novos confirmados e os inativados. O Drive guarda tudo (os arquivos têm CPF/CNPJ).</div>
     <label class="cont" id="contL"><input type="checkbox" id="cont"><span class="sw"></span><span><b>🚨 Contingência: só 1 janela por PDV</b><br><small class="sub" style="margin:0" id="contSub">Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).</small></span></label>
-    <div id="excBox" style="display:none;margin:0 0 12px"><label class="sub" style="display:block;margin:0 0 6px"><b style="color:var(--txt)">Clientes que continuam com as janelas normais</b> (não entram na contingência). Cole os códigos separados por linha, vírgula ou espaço.</label>
-      <textarea id="contExc" rows="3" placeholder="Ex.: 46544, 20715, 60912" style="width:100%;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:10px;font:500 13px Inter;resize:vertical"></textarea><small class="sub" id="excInfo" style="margin:4px 0 0"></small></div>
+    <div id="excBox" style="display:none;margin:0 0 12px"><div class="sub" style="margin:0 0 6px"><b style="color:var(--txt)">Clientes que continuam com as janelas normais</b> (não entram na contingência), por unidade. Cole os códigos separados por linha, vírgula ou espaço. A lista fica gravada no sistema. <span id="excSt"></span></div>
+      <div id="excGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"></div></div>
     <div class="cprev" id="cprev"></div>
     <div class="row"><button class="btn pri" id="gerar" disabled>Gerar e salvar a semana</button><span id="st" class="sub" style="margin:0 0 10px"></span></div>
     <div class="msg" id="msg"></div>
@@ -331,9 +331,9 @@ function visitas(u){ // cod → [7 bool] dias de visita: 01.02.78.03 da Central;
   return m;
 }
 function proxJanela(v,d){for(let g=1;g<=7;g++){const i=(v+g)%7;if(d[i])return i}return -1}
-function EXC(){return new Set(J.parseCodigos($('contExc').value))}
-function umaJanela(M,V){ // devolve o mapa reduzido e a lista do que mudou
-  const out=new Map(),mud=[],ex=EXC();let semVis=0,multi=0,exc=0;
+let EXCT={};const EXC=u=>new Set(J.parseCodigos(EXCT[u]||''));
+function umaJanela(M,V,u){ // devolve o mapa reduzido e a lista do que mudou
+  const out=new Map(),mud=[],ex=EXC(u);let semVis=0,multi=0,exc=0;
   for(const [c,d] of M){
     const n=d.filter(Boolean).length;if(n<2){out.set(c,d);continue}
     multi++;if(ex.has(String(c))){out.set(c,d);exc++;continue}const v=V.get(c);
@@ -346,24 +346,28 @@ function umaJanela(M,V){ // devolve o mapa reduzido e a lista do que mudou
 }
 const dtxt=d=>d.map((x,i)=>x?DIAS[i]:null).filter(Boolean).join('/')||'—';
 function prevCont(){
-  const on=CONT();$('contL').classList.toggle('on',on);$('excBox').style.display=on?'':'none';{const n=EXC().size;$('excInfo').textContent=n?n+' código(s) na lista de exceção':''}
+  const on=CONT();$('contL').classList.toggle('on',on);$('excBox').style.display=on?'':'none';
   $('contSub').textContent=on?'Ligado: cada PDV fica só com a janela seguinte à visita. As outras janelas saem do arquivo. Clique nas unidades abaixo para escolher quais entram. A base viva e o histórico NÃO mudam; quando a contingência acabar, é só desligar e gerar de novo.':'Desligado: o arquivo sai normal, com todas as janelas da base (inclusive a 2ª janela dos PDVs que têm mais de uma).';
   $('gerar').textContent=on?'🚨 Gerar arquivo de contingência':'Gerar e salvar a semana';
   const us=ORDEM.filter(u=>U[u]&&U[u].A);
-  $('cprev').innerHTML=us.map(u=>{const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),r=umaJanela(JB.mapa(N),visitas(u));
+  $('cprev').innerHTML=us.map(u=>{const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),r=umaJanela(JB.mapa(N),visitas(u),u);
     const sel=CSEL.has(u);
     return `<div class="k ${on?'csel':''} ${on&&sel?'on':''}" data-cu="${u}">${on?`<span class="ck">${sel?'☑':'☐'}</span>`:''}<b>${esc(NOME[u])}</b><small>${fmt(r.multi)} PDVs com mais de 1 janela</small><small style="color:${on?'#f87171':'var(--mut)'}">${fmt(r.mud.length)} ${on?'vão ficar':'ficariam'} só com a janela seguinte à visita</small>${r.semVis?`<small class="am">${fmt(r.semVis)} sem dia de visita: mantêm todas</small>`:''}${on&&r.exc?`<small style="color:#60a5fa">${fmt(r.exc)} na lista de exceção: mantêm todas</small>`:''}</div>`}).join('');
 }
-try{$('contExc').value=localStorage.getItem('contExc')||''}catch(e){}
-$('contExc').oninput=()=>{try{localStorage.setItem('contExc',$('contExc').value)}catch(e){}clearTimeout(prevCont.t);prevCont.t=setTimeout(prevCont,300)};
-$('cont').onchange=()=>{if(CONT()&&!CSEL.size)ORDEM.forEach(u=>CSEL.add(u));prevCont()};
+// exceções da contingência por unidade, gravadas no sistema (janelas/contingencia-excecoes.json)
+function excGrid(){$('excGrid').innerHTML=ORDEM.map(u=>`<label style="display:block"><b style="font-size:13px">${esc(NOME[u])}</b> <small class="sub" style="display:inline" data-exn="${u}"></small><textarea data-exu="${u}" rows="3" placeholder="códigos" style="width:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:8px;font:500 13px Inter;resize:vertical">${esc(EXCT[u]||'')}</textarea></label>`).join('');excN()}
+function excN(){ORDEM.forEach(u=>{const e=document.querySelector(`[data-exn="${u}"]`);if(e){const n=EXC(u).size;e.textContent=n?`· ${n} código(s)`:''}})}
+let excOk=false;async function excLoad(){try{EXCT=JSON.parse(await PlannerData.text('janelas/contingencia-excecoes.json')).u||{};excOk=true}catch(e){EXCT={};excOk=/not_found/.test(e.message)}excGrid()}
+$('excGrid').oninput=e=>{const t=e.target.closest('[data-exu]');if(!t)return;if(!excOk){$('excSt').textContent='· lista ainda não carregou; recarregue a página';return}EXCT[t.dataset.exu]=t.value;excN();clearTimeout(prevCont.t);prevCont.t=setTimeout(prevCont,300);
+  clearTimeout(excLoad.t);$('excSt').textContent='· salvando…';excLoad.t=setTimeout(async()=>{try{await PlannerData.put('janelas/contingencia-excecoes.json',JSON.stringify({u:EXCT,em:new Date().toISOString()}));$('excSt').textContent='· ✓ gravado'}catch(err){$('excSt').textContent='· não gravou: '+err.message}},900)};
+$('cont').onchange=async()=>{if(!excOk)await excLoad();if(CONT()&&!CSEL.size)ORDEM.forEach(u=>CSEL.add(u));prevCont()};
 $('cprev').onclick=e=>{const c=e.target.closest('[data-cu]');if(!c||!CONT())return;const u=c.dataset.cu;CSEL.has(u)?CSEL.delete(u):CSEL.add(u);prevCont()};
 async function gerarCont(){
   const ref=$('ref').value.trim(),sem=$('sem').value,html=[];
   for(const k in res)delete res[k];
   const us=ORDEM.filter(u=>U[u]&&U[u].A&&CSEL.has(u));if(!us.length){say('err','Marque pelo menos uma unidade para a contingência.');return}
   for(const u of us){
-    const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),R1=umaJanela(JB.mapa(N),visitas(u));
+    const o=U[u],N=JB.aplicar(o.base,o.A,o.dec),R1=umaJanela(JB.mapa(N),visitas(u),u);
     const r=J.gerarUnidade(u,R1.M,o.rel.bees,J.parseCodigos(quinzTxt[u]),ref,o.rel.cad,biResp[u]&&biResp[u].s);
     const hoje=new Date().toLocaleDateString('pt-BR').replace(/\//g,'.');
     const nome=`Janelas_BEES_CONTINGENCIA_${NOME[u].replace(/[^A-Za-z0-9]+/g,'_')}_${hoje}.csv`;
