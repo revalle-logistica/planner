@@ -35,7 +35,23 @@ const RAIO = 3, MIN = 5;
 function km(a: number[], b: number[]) { const R = 6371, t = (x: number) => x * Math.PI / 180; const dl = t(b[0] - a[0]), dn = t(b[1] - a[1]); const h = Math.sin(dl / 2) ** 2 + Math.cos(t(a[0])) * Math.cos(t(b[0])) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 const xy = (v: unknown): number[] | null => { if (Array.isArray(v) && v[0] != null && v[1] != null) return [+v[0], +v[1]]; const o = v as { lat?: number; lon?: number; lng?: number }; if (o && o.lat != null && (o.lon ?? o.lng) != null) return [+o.lat, +(o.lon ?? o.lng)!]; return null; };
 function okDia(n: number[], d: number, prop: number[]) { if (n[d] >= MIN) return true; for (let i = 0; i < 7; i++) if (i !== d && !prop.includes(i) && n[i] > n[d]) return false; return true; }
-async function sinergia(b: { cod?: string; lat?: number; lon?: number }, unb: string) {
+// coordenada a partir de um link do Google Maps (inclusive o curto maps.app.goo.gl, que é seguido aqui)
+function coordDoTexto(t: string): number[] | null {
+  t = decodeURIComponent(t);
+  const pads = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)\s*,\s*\+?(-?\d+\.\d+)/, /(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})/];
+  for (const r of pads) { const m = t.match(r); if (m) return [+m[1], +m[2]]; }
+  return null;
+}
+async function coordDoLink(url: string): Promise<number[] | null> {
+  let c = coordDoTexto(url); if (c) return c;
+  if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|www\.google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\//.test(url)) throw new Error('Link não é do Google Maps');
+  const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0' } });
+  c = coordDoTexto(r.url); if (c) return c;
+  const html = (await r.text()).slice(0, 400000);
+  return coordDoTexto(html.match(/https:\/\/www\.google\.[a-z.]+\/maps[^"'\s]*/)?.[0] || '') || coordDoTexto(html);
+}
+async function sinergia(b: { cod?: string; lat?: number; lon?: number; url?: string }, unb: string) {
+  if (b.url && (b.lat == null || b.lon == null)) { const c = await coordDoLink(String(b.url).trim()); if (!c) throw new Error('Não achei a coordenada nesse link. Abra o ponto no Google Maps e copie o link de novo.'); b.lat = c[0]; b.lon = c[1]; }
   const base = await ler('janelas/base/' + unb + '.json'), C = await ler('rel/coord/' + unb + '.json');
   const cod = String(b.cod || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
   let c: number[] | null = null, d = '';
@@ -54,7 +70,7 @@ async function sinergia(b: { cod?: string; lat?: number; lon?: number }, unb: st
   let sug = -1, gap = 9;
   for (let x = 0; x < 7; x++) { if (vis[x] !== '1') continue; for (let g = 1; g < 7; g++) { const i = (x + g) % 7; if (i === 6) continue; if (n[i] >= MIN || (n[i] > 0 && ok[i])) { if (g < gap) { gap = g; sug = i; } break; } } }
   if (sug < 0) { for (let i = 0; i < 6; i++) if (n[i] >= MIN && (sug < 0 || n[i] > n[sug])) sug = i; if (sug < 0) sug = maior; }
-  return { cod, unb, d, n, ok, sug, maior, vis, viz, raio: RAIO, min: MIN, base: base.atualizado || '' };
+  return { cod, unb, d, n, ok, sug, maior, vis, viz, coord: c, raio: RAIO, min: MIN, base: base.atualizado || '' };
 }
 
 Deno.serve(async req => {
