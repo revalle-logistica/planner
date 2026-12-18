@@ -53,7 +53,9 @@
   function okDia(n, d, proprios) { if (n[d] >= MIN) return true; for (let i = 0; i < 7; i++) if (i !== d && !proprios.includes(i) && n[i] > n[d]) return false; return true; }
   function total(n) { return n.reduce((a, b) => a + b, 0); }
   function diaRegiao(n, proprios) { let b = -1; for (let i = 0; i < 7; i++) if (!(proprios || []).includes(i) && n[i] > 0 && (b < 0 || n[i] > n[b])) b = i; return b; }
-  function sugestao(n) { let best = -1; for (let i = 0; i < 7; i++) if (n[i] >= MIN && (best < 0 || n[i] > n[best])) best = i; if (best < 0 && total(n)) { best = diaRegiao(n, []); if (best >= 0 && !okDia(n, best, [])) best = -1; } return best; }
+  // com dia de visita: primeiro dia com sinergia depois da visita (domingo não conta); sem visita, o dia com mais clientes perto
+  function posVisita(n, vd) { const v = abertos(vd || ''); let best = -1, gap = 9; for (const x of v) for (let g = 1; g < 7; g++) { const i = (x + g) % 7; if (i === 6) continue; if (n[i] >= MIN || (n[i] > 0 && okDia(n, i, []))) { if (g < gap) { gap = g; best = i; } break; } } return best; }
+  function sugestao(n, vd) { if (vd && vd.includes('1')) { const p = posVisita(n, vd); if (p >= 0) return p; } let best = -1; for (let i = 0; i < 7; i++) if (n[i] >= MIN && (best < 0 || n[i] > n[best])) best = i; if (best < 0 && total(n)) { best = diaRegiao(n, []); if (best >= 0 && !okDia(n, best, [])) best = -1; } return best; }
 
   /* Análise da semana. Não altera a base.
      ent: { base, ativos:[[cod,status,setor]], coords:{cod:[lat,lon]}, ajustes:[{pedido,cod,dias[7],...}], bees: rows do arquivo do BEES }
@@ -85,7 +87,7 @@
     for (const [k, a] of ativos) {
       if (cli[k]) continue;
       const tipo = B.inat[k] ? 'reativado' : 'novo', pend = B.pend[k];
-      const c = C[k] || null, n = c ? contagem(g, c, k) : null, s = n ? sugestao(n) : -1;
+      const c = C[k] || null, n = c ? contagem(g, c, k) : null, s = n ? sugestao(n, a[3]) : -1;
       const bd = beesDias[k] && beesDias[k].includes('1') ? beesDias[k] : null;
       novos.push({ cod: k, tipo, status: a[1], setor: a[2], coord: c, cont: n, sug: s, desde: pend ? pend.desde : hoje(), pendente: !!pend,
         motivo: !c ? 'sem coordenada' : s < 0 ? (total(n) ? 'região dividida entre dias, sem dia dominante' : 'isolado: nenhum cliente da base em ' + RAIO + ' km (confira a coordenada)') : '',

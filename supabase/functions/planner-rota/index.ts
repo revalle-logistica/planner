@@ -46,9 +46,15 @@ async function sinergia(b: { cod?: string; lat?: number; lon?: number }, unb: st
   for (const k in base.clientes) { if (k === cod) continue; const p = xy(C[k]); if (!p || km(c, p) > RAIO) continue; viz++; [...String(base.clientes[k].d || '')].forEach((x, i) => { if (x === '1') n[i]++; }); }
   const prop = [...d].map((x, i) => x === '1' ? i : -1).filter(i => i >= 0);
   const ok = n.map((_, i) => okDia(n, i, prop));
-  let sug = -1; for (let i = 0; i < 6; i++) if (n[i] >= MIN && (sug < 0 || n[i] > n[sug])) sug = i;
-  if (sug < 0) { for (let i = 0; i < 6; i++) if (n[i] > 0 && (sug < 0 || n[i] > n[sug])) sug = i; }
-  return { cod, unb, d, n, ok, sug, viz, raio: RAIO, min: MIN, base: base.atualizado || '' };
+  let maior = -1; for (let i = 0; i < 6; i++) if (n[i] > 0 && (maior < 0 || n[i] > n[maior])) maior = i;
+  // dia de visita (01.02.78.03 da Central) ou informado na consulta
+  let vis = String((b as { vis?: string }).vis || '');
+  if (!vis.includes('1') && cod) { try { const R = await ler('rel/010278/' + unb + '.json'); const a = (R.clientes || []).find((x: string[]) => String(x[0]) === cod); if (a && a[3]) vis = String(a[3]); } catch (e) { /* sem relatório */ } }
+  // melhor dia: o primeiro com sinergia depois da visita (domingo não conta); sem visita, o de mais clientes perto
+  let sug = -1, gap = 9;
+  for (let x = 0; x < 7; x++) { if (vis[x] !== '1') continue; for (let g = 1; g < 7; g++) { const i = (x + g) % 7; if (i === 6) continue; if (n[i] >= MIN || (n[i] > 0 && ok[i])) { if (g < gap) { gap = g; sug = i; } break; } } }
+  if (sug < 0) { for (let i = 0; i < 6; i++) if (n[i] >= MIN && (sug < 0 || n[i] > n[sug])) sug = i; if (sug < 0) sug = maior; }
+  return { cod, unb, d, n, ok, sug, maior, vis, viz, raio: RAIO, min: MIN, base: base.atualizado || '' };
 }
 
 Deno.serve(async req => {
