@@ -26,8 +26,29 @@ async function quem(b: { k?: string; token?: string }) {
   const { data: s } = await SB.from('planner_sessoes').select('email,expira').eq('token', t).maybeSingle();
   if (!s || s.expira < new Date().toISOString()) throw new Error('auth');
   const { data: u } = await SB.from('planner_usuarios').select('status,perfil').eq('email', s.email).maybeSingle();
-  if (!u || u.status !== 'ativo' || !['admin', 'logistica', 'gerente', 'gv', 'sns'].includes(u.perfil)) throw new Error('auth');
+  if (!u || u.status !== 'ativo' || !['admin', 'logistica', 'gerente', 'gv', 'sns', 'leitura'].includes(u.perfil)) throw new Error('auth');
   return null; // usuário: vê tudo
+}
+
+// ---- sinergia de janela (mesma regra do Janelas BEES: 3 km, 5 PDVs; ou o dia que domina a região)
+const RAIO = 3, MIN = 5;
+function km(a: number[], b: number[]) { const R = 6371, t = (x: number) => x * Math.PI / 180; const dl = t(b[0] - a[0]), dn = t(b[1] - a[1]); const h = Math.sin(dl / 2) ** 2 + Math.cos(t(a[0])) * Math.cos(t(b[0])) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+const xy = (v: unknown): number[] | null => { if (Array.isArray(v) && v[0] != null && v[1] != null) return [+v[0], +v[1]]; const o = v as { lat?: number; lon?: number; lng?: number }; if (o && o.lat != null && (o.lon ?? o.lng) != null) return [+o.lat, +(o.lon ?? o.lng)!]; return null; };
+function okDia(n: number[], d: number, prop: number[]) { if (n[d] >= MIN) return true; for (let i = 0; i < 7; i++) if (i !== d && !prop.includes(i) && n[i] > n[d]) return false; return true; }
+async function sinergia(b: { cod?: string; lat?: number; lon?: number }, unb: string) {
+  const base = await ler('janelas/base/' + unb + '.json'), C = await ler('rel/coord/' + unb + '.json');
+  const cod = String(b.cod || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  let c: number[] | null = null, d = '';
+  if (b.lat != null && b.lon != null) c = [+b.lat, +b.lon];
+  if (cod) { if (!c) c = xy(C[cod]); d = (base.clientes[cod] || {}).d || ''; }
+  if (!c || !isFinite(c[0]) || !isFinite(c[1])) throw new Error(cod ? 'Cliente ' + cod + ' sem coordenada no relatório de clientes' : 'Informe o código do cliente ou a coordenada');
+  const n = [0, 0, 0, 0, 0, 0, 0]; let viz = 0;
+  for (const k in base.clientes) { if (k === cod) continue; const p = xy(C[k]); if (!p || km(c, p) > RAIO) continue; viz++; [...String(base.clientes[k].d || '')].forEach((x, i) => { if (x === '1') n[i]++; }); }
+  const prop = [...d].map((x, i) => x === '1' ? i : -1).filter(i => i >= 0);
+  const ok = n.map((_, i) => okDia(n, i, prop));
+  let sug = -1; for (let i = 0; i < 6; i++) if (n[i] >= MIN && (sug < 0 || n[i] > n[sug])) sug = i;
+  if (sug < 0) { for (let i = 0; i < 6; i++) if (n[i] > 0 && (sug < 0 || n[i] > n[sug])) sug = i; }
+  return { cod, unb, d, n, ok, sug, viz, raio: RAIO, min: MIN, base: base.atualizado || '' };
 }
 
 Deno.serve(async req => {
@@ -35,6 +56,7 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return json({ ok: true, app: 'planner-rota' });
   try {
     const b = JSON.parse(await req.text() || '{}');
+    if (b.action === 'sinergia') { const l = await quem(b); const unb = l ? l.unb : String(b.unb || ''); if (!/^\d+$/.test(unb)) throw new Error('Unidade não informada'); return json({ ok: true, r: await sinergia(b, unb) }); }
     const nome = String(b.name || '');
     if (!/^rota\/sem\/(index|\d{4}-\d{2}-\d{2})\.json$/.test(nome)) throw new Error('Sem permissão para este arquivo');
     const l = await quem(b);
